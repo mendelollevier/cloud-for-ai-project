@@ -1,4 +1,4 @@
-"""Drie modellen trainen, vergelijken op log loss en het beste wegschrijven.
+"""Vier modellen trainen, vergelijken op log loss en het beste wegschrijven.
 
 python -m src.train
 """
@@ -7,6 +7,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss
@@ -38,6 +39,22 @@ def bouw_pijplijn(cfg: dict) -> Pipeline:
     return Pipeline([("voorbewerking", voorbewerking), ("model", model)])
 
 
+def bouw_random_forest(cfg: dict) -> Pipeline:
+    """Model 2: een random forest op dezelfde features.
+
+    Veel beslisbomen, elk op een willekeurig stukje van de data. De kans is het gemiddelde
+    van alle bomen. min_samples_leaf=50: elk blad moet minstens 50 wedstrijden bevatten,
+    anders leert een boom toevallige details uit train vanbuiten (overfitting).
+    """
+    bos = RandomForestClassifier(
+        n_estimators=300, min_samples_leaf=50, random_state=cfg["split"]["seed"]
+    )
+    invullen = ColumnTransformer(
+        [("num", SimpleImputer(strategy="median"), cfg["features"]["numeriek"])]
+    )
+    return Pipeline([("voorbewerking", invullen), ("model", bos)])
+
+
 def laad_en_maak_features(cfg: dict) -> pd.DataFrame:
     """Ruwe seizoenen inlezen, valideren met het schema en de features toevoegen."""
     ruw = laad_seizoenen(cfg["data"]["pad"])
@@ -66,7 +83,9 @@ def kans_bet365(df: pd.DataFrame) -> pd.Series:
     return ruw["B365H"] / ruw.sum(axis=1)
 
 
-def evalueer(pijplijn: Pipeline, train: pd.DataFrame, deel: pd.DataFrame, cfg: dict) -> dict:
+def evalueer(
+    pijplijn: Pipeline, bos: Pipeline, train: pd.DataFrame, deel: pd.DataFrame, cfg: dict
+) -> dict:
     """Log loss van de drie modellen op één deel (validatie of test). Lager is beter.
 
     Alleen wedstrijden mét odds, zodat de drie modellen op exact dezelfde wedstrijden scoren.
@@ -80,17 +99,22 @@ def evalueer(pijplijn: Pipeline, train: pd.DataFrame, deel: pd.DataFrame, cfg: d
         "logistische regressie": log_loss(
             y, pijplijn.predict_proba(deel[alle_features(cfg)])[:, 1], labels=[0, 1]
         ),
+        "random forest": log_loss(
+            y, bos.predict_proba(deel[alle_features(cfg)])[:, 1], labels=[0, 1]
+        ),
     }
 
 
 def train(df: pd.DataFrame, cfg: dict) -> tuple[Pipeline, dict, dict]:
     """Train op de trainingsseizoenen, geef het model en de scores op validatie en test terug."""
     deel_train, validatie, test = splits(df, cfg)
-    pijplijn = bouw_pijplijn(cfg).fit(deel_train[alle_features(cfg)], deel_train[cfg["doel"]])
+    X, y = deel_train[alle_features(cfg)], deel_train[cfg["doel"]]
+    pijplijn = bouw_pijplijn(cfg).fit(X, y)
+    bos = bouw_random_forest(cfg).fit(X, y)
     return (
         pijplijn,
-        evalueer(pijplijn, deel_train, validatie, cfg),
-        evalueer(pijplijn, deel_train, test, cfg),
+        evalueer(pijplijn, bos, deel_train, validatie, cfg),
+        evalueer(pijplijn, bos, deel_train, test, cfg),
     )
 
 

@@ -17,7 +17,7 @@ pip install -r requirements.txt
 
 pytest                             # 19 tests: data, features, model, winst
 ruff check . ; ruff format --check .
-python -m src.train                # traint, vergelijkt 3 modellen, schrijft models/model.joblib
+python -m src.train                # traint, vergelijkt 4 modellen (2 baselines + 2 modellen), schrijft models/model.joblib
 python -m src.winst                # winstcurve: kiest de drempel op validatie, toont het resultaat op test
 python -m src.predict              # kansen voor het lopende seizoen (eerst src.train draaien)
 ```
@@ -60,8 +60,11 @@ Wat er stuk was en wat ik eraan deed (zie `notebooks/exploratie.ipynb`):
 | Baseline 1: altijd thuiswinst-% uit train  | 0,686           | 0,675      |
 | Baseline 2: kans volgens Bet365            | 0,611           | 0,615      |
 | Logistische regressie op vorm              | 0,632           | 0,637      |
+| Random forest op vorm                      | 0,631           | 0,651      |
 
-Het model verslaat een vast percentage, maar niet Bet365. De winstcurve kiest op validatie
+Beide modellen verslaan een vast percentage, maar niet Bet365. Op validatie scoren ze bijna
+gelijk; ik kies de logistische regressie omdat ze eenvoudiger is. Op test blijft ze ook beter:
+het random forest leerde meer toeval uit train. De winstcurve kiest op validatie
 drempel 0,25 (27 tips, +31 euro), maar op test geeft die drempel 12 tips en −24 euro.
 Er is dus geen betrouwbare winst tegen de bookmaker.
 
@@ -72,7 +75,7 @@ configs/default.yaml   paden, features, split, grenzen. Geen code
 src/data.py            seizoenen inlezen en opkuisen
 src/schema.py          Pandera-schema's: GESPEELD (trainen) en KOMEND (voorspellen)
 src/features.py        vorm-features, zonder in de toekomst te kijken
-src/train.py           split, 2 baselines + logistische regressie, log loss
+src/train.py           split, 2 baselines + logistische regressie + random forest, log loss
 src/winst.py           winstcurve en drempel
 src/predict.py         model laden en voorspellen
 tests/                 tests op data, features, model en winst
