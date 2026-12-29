@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, field_validator, model_validator
+from fastapi.responses import RedirectResponse
 
 from .config import alle_features, laad_config
 from .data import laad_seizoenen
@@ -111,6 +112,10 @@ class Voorspelling(BaseModel):
     up_to_date: bool
     modelversie: str
 
+@app.get("/", include_in_schema=False)
+def start() -> RedirectResponse:
+    """Wie gewoon de URL opent, komt op de documentatie terecht."""
+    return RedirectResponse("/docs")
 
 @app.get("/health")
 def health() -> dict:
