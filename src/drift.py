@@ -60,11 +60,17 @@ def main() -> None:
     pad = sys.argv[1] if len(sys.argv) > 1 else laad_config()["log"]["pad"]
     goed = [r for r in lees_logboek(pad) if r.get("status") == 200][-VENSTER:]
     ref_input, ref_output = referentie()
-    nu_input = np.array([kans_uit_odds(r["input"]) for r in goed])
+    # De input-drift kan alleen op verzoeken mét odds.
+    nu_input = np.array(
+        [kans_uit_odds(r["input"]) for r in goed if r["input"].get("odds_thuis") is not None]
+    )
     nu_output = np.array([r["kans"] for r in goed])
 
     resultaat = {"verzoeken": len(goed), "drempel": DREMPEL}
     for naam, ref, nu in [("input", ref_input, nu_input), ("output", ref_output, nu_output)]:
+        if len(nu) == 0:
+            resultaat[f"psi_{naam}"] = None  # geen verzoeken om op te meten
+            continue
         waarde = psi(ref, nu)
         resultaat[f"psi_{naam}"] = round(waarde, 3)
         resultaat[f"alarm_{naam}"] = waarde > DREMPEL

@@ -72,3 +72,15 @@ def test_oude_data_geeft_nooit_een_tip(monkeypatch):
     antwoord = client.post("/predict", json=GOED).json()
     assert antwoord["up_to_date"] is False
     assert antwoord["tip"] is False
+
+
+def test_zonder_odds_geeft_wel_een_kans_maar_geen_tip():
+    antwoord = client.post("/predict", json={"thuisploeg": "Anderlecht", "uitploeg": "Standard"})
+    assert antwoord.status_code == 200
+    assert 0 < antwoord.json()["kans_thuiswinst"] < 1
+    assert antwoord.json()["tip"] is None
+
+
+def test_maar_een_deel_van_de_odds_geeft_422():
+    verzoek = {"thuisploeg": "Anderlecht", "uitploeg": "Standard", "odds_thuis": 2.0}
+    assert client.post("/predict", json=verzoek).status_code == 422

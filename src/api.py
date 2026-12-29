@@ -81,9 +81,14 @@ class Wedstrijd(BaseModel):
 
     thuisploeg: str = Field(examples=["Club Brugge"])
     uitploeg: str = Field(examples=["Gent"])
-    odds_thuis: float = Field(gt=1, le=100, examples=[1.6])
-    odds_gelijk: float = Field(gt=1, le=100, examples=[4.0])
-    odds_uit: float = Field(gt=1, le=100, examples=[5.0])
+    # De odds zijn optioneel. Het model heeft ze niet nodig (geen feature, keuze uit deel 2).
+    # Alleen om te beslissen of het een tip is, moet je ze meegeven: alle drie of geen.
+    odds_thuis: float | None = Field(default=None, gt=1, le=100, examples=[1.6])
+    odds_gelijk: float | None = Field(default=None, gt=1, le=100, examples=[4.0])
+    odds_uit: float | None = Field(default=None, gt=1, le=100, examples=[5.0])
+
+    def heeft_odds(self) -> bool:
+        return self.odds_thuis is not None
 
     @field_validator("thuisploeg", "uitploeg")
     @classmethod
@@ -96,6 +101,11 @@ class Wedstrijd(BaseModel):
     def geldige_match(self) -> Self:
         if self.thuisploeg == self.uitploeg:
             raise ValueError("een ploeg kan niet tegen zichzelf spelen")
+        aantal_odds = sum(o is not None for o in [self.odds_thuis, self.odds_gelijk, self.odds_uit])
+        if aantal_odds == 0:
+            return self
+        if aantal_odds < 3:
+            raise ValueError("geef alle drie de odds mee, of geen enkele")
         # Zelfde regel als in het Pandera-schema: de marge van de bookmaker ligt tussen 0 en 25%.
         marge = 1 / self.odds_thuis + 1 / self.odds_gelijk + 1 / self.odds_uit
         if not 1 <= marge <= 1.25:
@@ -107,9 +117,10 @@ class Voorspelling(BaseModel):
     """Dit krijg je terug."""
 
     kans_thuiswinst: float
-    kans_bet365: float
-    verwachte_winst_per_euro: float
-    tip: bool
+    # Zonder odds blijven deze leeg (null): dan kan je niet zeggen of het een goede gok is.
+    kans_bet365: float | None
+    verwachte_winst_per_euro: float | None
+    tip: bool | None
     up_to_date: bool
     modelversie: str
 
@@ -145,15 +156,19 @@ def predict(wedstrijd: Wedstrijd) -> Voorspelling:
     rij = pd.DataFrame([verschil.to_numpy()], columns=[f"verschil_{k}" for k in VORMKOLOMMEN])
     kans = float(MODEL.predict_proba(rij[alle_features(CFG)])[0, 1])
 
-    ruw = [1 / wedstrijd.odds_thuis, 1 / wedstrijd.odds_gelijk, 1 / wedstrijd.odds_uit]
-    winst = kans * wedstrijd.odds_thuis - 1
     vers = is_up_to_date()
+    kans_bet365 = winst = tip = None
+    if wedstrijd.heeft_odds():
+        ruw = [1 / wedstrijd.odds_thuis, 1 / wedstrijd.odds_gelijk, 1 / wedstrijd.odds_uit]
+        kans_bet365 = round(ruw[0] / sum(ruw), 3)
+        winst = round(kans * wedstrijd.odds_thuis - 1, 3)
+        # Vangrail: oude data, dan nooit een tip. De kans tonen we wel.
+        tip = vers and winst > CFG["winst"]["drempel"]
     antwoord = Voorspelling(
         kans_thuiswinst=round(kans, 3),
-        kans_bet365=round(ruw[0] / sum(ruw), 3),
-        verwachte_winst_per_euro=round(winst, 3),
-        # Vangrail: oude data, dan nooit een tip. De kans tonen we wel.
-        tip=vers and winst > CFG["winst"]["drempel"],
+        kans_bet365=kans_bet365,
+        verwachte_winst_per_euro=winst,
+        tip=tip,
         up_to_date=vers,
         modelversie=VERSIE,
     )

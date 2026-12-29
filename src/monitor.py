@@ -34,6 +34,7 @@ def samenvatting(regels: list[dict]) -> dict:
         return {"voorspellingen": 0, "geweigerd_422": len(geweigerd)}
     latency = np.array([r["latency_ms"] for r in goed])
     kansen = np.array([r["kans"] for r in goed])
+    met_odds = [r for r in goed if r.get("tip") is not None]
     verdeling, _ = np.histogram(kansen, bins=[0, 0.2, 0.4, 0.6, 0.8, 1])
     return {
         # Servicemetrieken
@@ -46,7 +47,9 @@ def samenvatting(regels: list[dict]) -> dict:
         # Modelmetrieken: hoe de voorspellingen verdeeld zijn
         "kans_gemiddeld": round(float(kansen.mean()), 3),
         "kans_verdeling": dict(zip(BAKJES, verdeling.tolist(), strict=True)),
-        "tips_pct": round(100 * np.mean([r["tip"] for r in goed]), 1),
+        # Tips tellen we alleen bij verzoeken mét odds: zonder odds kan er geen tip zijn.
+        "met_odds": len(met_odds),
+        "tips_pct": round(100 * np.mean([r["tip"] for r in met_odds]), 1) if met_odds else None,
         "modelversies": sorted({r["modelversie"] for r in goed}),
     }
 
