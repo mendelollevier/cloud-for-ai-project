@@ -9,11 +9,11 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
-from typing import Self
+from typing import Annotated, Self
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse
@@ -148,8 +148,27 @@ def monitoring() -> dict:
     return samenvatting(lees_logboek(CFG["log"]["pad"]))
 
 
+# Twee voorbeelden in /docs: kies ze in het keuzemenu bij "Examples".
+VOORBEELDEN = {
+    "zonder_odds": {
+        "summary": "Alleen de kans (zonder odds)",
+        "value": {"thuisploeg": "Anderlecht", "uitploeg": "Standard"},
+    },
+    "met_odds": {
+        "summary": "Kans + tip (met de odds van Bet365)",
+        "value": {
+            "thuisploeg": "Club Brugge",
+            "uitploeg": "Gent",
+            "odds_thuis": 1.6,
+            "odds_gelijk": 4.0,
+            "odds_uit": 5.0,
+        },
+    },
+}
+
+
 @app.post("/predict")
-def predict(wedstrijd: Wedstrijd) -> Voorspelling:
+def predict(wedstrijd: Annotated[Wedstrijd, Body(openapi_examples=VOORBEELDEN)]) -> Voorspelling:
     start = time.perf_counter()
     # Zelfde features als bij het trainen: vorm thuisploeg min vorm uitploeg.
     verschil = VORM.loc[wedstrijd.thuisploeg] - VORM.loc[wedstrijd.uitploeg]
