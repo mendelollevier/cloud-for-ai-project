@@ -1,5 +1,8 @@
 data:
   pad: data/seizoenen
+  # Ouder dan dit, dan is de data niet up-to-date en geeft de API geen tips.
+  max_uren_oud: 36
+  status: data/ververst.json
 
 doel: thuiswinst
 
@@ -29,3 +32,7 @@ winst:
   inzet: 10            # euro per tip
   minimum_tips: 20     # een drempel met minder tips is geluk, geen patroon
   drempels: [0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50]
+  drempel: 0.25       # gekozen op validatie met python -m src.winst
+
+log:
+  pad: logs/voorspellingen.jsonl

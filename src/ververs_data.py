@@ -1,11 +1,17 @@
-"""Haal het lopende seizoen opnieuw op van football-data.co.uk."""
+"""Haal het lopende seizoen opnieuw op van football-data.co.uk.
 
-from datetime import date
+python -m src.ververs_data
+"""
+
+import json
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
 MAP = Path("data/seizoenen")
+# Hier schrijven we op wanneer we het laatst ververst hebben. De API leest dit (up-to-date).
+STATUS = Path("data/ververst.json")
 
 
 def seizoen(vandaag: date) -> tuple[str, str]:
@@ -36,6 +42,10 @@ def ververs(vandaag: date | None = None) -> None:
     doel = MAP / f"{naam}.csv"
     doel.write_bytes(inhoud)
     aantal = inhoud.count(b"\n") - 1
+    # Pas als de download gelukt is, schrijven we het tijdstip weg.
+    STATUS.write_text(
+        json.dumps({"ververst_op": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    )
     print(f"{doel} bijgewerkt: {aantal} matchen")
 
 

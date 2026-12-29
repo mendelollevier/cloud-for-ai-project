@@ -16,11 +16,8 @@ def gewogen(reeks):
     return np.average(reeks[ok], weights=w[ok])
 
 
-def maak_features(df):
-    """Voeg per wedstrijd het vormverschil toe: thuisploeg min uitploeg."""
-    df = df.copy()
-
-    # 1. Eén rij per ploeg per wedstrijd, thuis en uit samen.
+def per_ploeg_rijen(df):
+    """Eén rij per ploeg per wedstrijd, thuis en uit samen, oudste eerst."""
     thuis = pd.DataFrame(
         {
             "wedstrijd": df.index,
@@ -43,7 +40,15 @@ def maak_features(df):
             "punten": df["FTR"].map({"H": 0, "D": 1, "A": 3}),
         }
     )
-    per_ploeg = pd.concat([thuis, uit]).sort_values(["ploeg", "Date"])
+    return pd.concat([thuis, uit]).sort_values(["ploeg", "Date"])
+
+
+def maak_features(df):
+    """Voeg per wedstrijd het vormverschil toe: thuisploeg min uitploeg."""
+    df = df.copy()
+
+    # 1. Eén rij per ploeg per wedstrijd, thuis en uit samen.
+    per_ploeg = per_ploeg_rijen(df)
 
     # 2. Gewogen vorm. shift(1): de wedstrijd zelf telt niet mee, anders is het een lek.
     for kolom in ["punten", "voor", "tegen", "schoten"]:
@@ -62,3 +67,22 @@ def maak_features(df):
         thuisvorm - uitvorm, index=df.index, columns=[f"verschil_{k}" for k in VORMKOLOMMEN]
     )
     return pd.concat([df, verschil], axis=1)
+
+
+def vorm_nu(df):
+    """De vorm van elke ploeg na zijn laatste gespeelde match: wat de API nodig heeft.
+
+    Zelfde berekening als in maak_features, maar dan voor de volgende match die nog
+    niet in de data staat: zijn vorige 30 matchen zijn gewoon zijn laatste 30.
+    """
+    per_ploeg = per_ploeg_rijen(df.dropna(subset=["FTR"]))
+    rijen = {}
+    for ploeg, matchen in per_ploeg.groupby("ploeg"):
+        laatste = matchen.tail(30)
+        rij = {
+            f"vorm_{k}": gewogen(laatste[k].to_numpy(dtype=float))
+            for k in ["punten", "voor", "tegen", "schoten"]
+        }
+        rij["aantal_vorige"] = min(len(matchen), 30)
+        rijen[ploeg] = rij
+    return pd.DataFrame.from_dict(rijen, orient="index")[VORMKOLOMMEN]

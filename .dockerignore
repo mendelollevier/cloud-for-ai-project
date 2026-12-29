@@ -1,0 +1,14 @@
+# Wat niet in de image hoort (les 8, slide 23). Zelfde syntax als .gitignore.
+.venv/
+__pycache__/
+.git/
+.github/
+.env
+.pytest_cache/
+.ruff_cache/
+notebooks/
+*.ipynb
+tests/
+logs/
+# Het model wordt in de image zelf getraind, een oud model van mijn laptop mag niet mee.
+models/
