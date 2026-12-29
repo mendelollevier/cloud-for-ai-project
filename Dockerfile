@@ -16,6 +16,10 @@ COPY data/ data/
 # Is de log loss slechter dan de grens in de config, dan faalt de build.
 RUN python -m src.train
 
+# De versie: GitHub Actions geeft de commit-hash mee. De code leest ze uit de omgeving.
+ARG APP_VERSIE=lokaal
+ENV APP_VERSIE=$APP_VERSIE
+
 EXPOSE 8000
 # Exec-vorm, als lijst (les 8, slide 22). 0.0.0.0, anders bereikt niemand de app.
 CMD ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]

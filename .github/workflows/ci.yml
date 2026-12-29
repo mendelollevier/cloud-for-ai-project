@@ -1,0 +1,77 @@
+# CI/CD: testen, bouwen, en enkel bij groen deployen (les 10, slide 24-25 en 28).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 4 * * *" # elke nacht om 4u UTC (5u bij ons): verse data
+  workflow_dispatch: # met de hand starten via het tabblad Actions
+
+env:
+  IMAGE: mendelollevier/thuiswinst-api
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+
+      # Lukt de download niet, dan gaan we verder met de data uit de repo.
+      # ververst.json is dan oud, dus de API geeft geen tips (up-to-date-vangrail).
+      - name: Data verversen
+        run: python -m src.ververs_data
+        continue-on-error: true
+
+      - name: Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Model trainen (faalt als de log loss boven het maximum ligt)
+        run: python -m src.train
+      - name: Tests
+        run: pytest
+
+      # De verse data doorgeven aan de deploy-job, zodat die exact dezelfde data in de image zet.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data
+          path: data/
+          include-hidden-files: true
+
+  deploy:
+    needs: test # zonder groene test-job start deze job niet
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: data
+          path: data/
+
+      # Secrets staan in GitHub (Settings > Secrets), nooit in de repo (les 8, slide 40).
+      - uses: docker/login-action@v3
+        with:
+          username: mendelollevier
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Tag met de commit-hash, niet alleen latest (les 8, slide 30).
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: APP_VERSIE=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+
+      # Render laten weten dat er een nieuwe image is, met precies deze versie.
+      - name: Deploy op Render
+        run: curl -fsS "${{ secrets.RENDER_DEPLOY_HOOK }}&imgURL=docker.io%2F${IMAGE//\//%2F}%3A${{ github.sha }}"
