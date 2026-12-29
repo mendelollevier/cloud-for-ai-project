@@ -6,6 +6,8 @@ Het model voorspelt voor elke wedstrijd in de Belgische Pro League hoe groot de 
 thuisploeg wint, als een getal tussen 0 en 1. Met die kans en de odds van Bet365 beslis je of
 inzetten de moeite loont.
 
+**Live:** https://thuiswinst-api.onrender.com (zie [Deel 3: live](#deel-3-live))
+
 ## Snel starten
 
 Alles vanuit de hoofdmap van de repo (niet vanuit `src/`). Getest met Python 3.13 op Windows.
@@ -13,10 +15,10 @@ Alles vanuit de hoofdmap van de repo (niet vanuit `src/`). Getest met Python 3.1
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1      # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt  # requirements.txt + pytest, ruff, httpx
 python -m src.ververs_data         # haalt het lopende seizoen opnieuw op van football-data.co.uk
 
-pytest                             # 19 tests: data, features, model, winst
+pytest                             # 36 tests: data, features, model, winst, API, monitoring
 ruff check . ; ruff format --check .
 python -m src.train                # traint, vergelijkt 4 modellen (2 baselines + 2 modellen), schrijft models/model.joblib
 python -m src.winst                # winstcurve: kiest de drempel op validatie, toont het resultaat op test
@@ -55,7 +57,9 @@ Wat er stuk was en wat ik eraan deed (zie `notebooks/exploratie.ipynb`):
 ## Metrieken
 
 - ML: log loss (lager = beter)
-- Software: up-to-date. Het % voorspellingen dat gemaakt is terwijl de uitslag van elke al gespeelde match in de data stond. Doel: 100%. Dit is mijn guardrail (les 6): zakt het onder 100%,    dan geef ik die speeldag geen tips. Wie kijkt: ikzelf als beheerder.
+- Software: up-to-date. Het % voorspellingen dat gemaakt is terwijl de uitslag van elke al
+  gespeelde match in de data stond. Doel: 100%. Dit is mijn guardrail (les 6): is de data niet
+  up-to-date (meer dan 36 uur niet ververst), dan geeft de API geen tips. Wie kijkt: ikzelf als beheerder.
 - Business: winst in € bij €10 per tip, vergeleken met niet inzetten
 
 ## Resultaten
@@ -84,11 +88,82 @@ src/features.py        vorm-features, zonder in de toekomst te kijken
 src/train.py           split, 2 baselines + logistische regressie + random forest, log loss
 src/winst.py           winstcurve en drempel
 src/predict.py         model laden en voorspellen
-tests/                 tests op data, features, model en winst
+src/api.py             de API (FastAPI): /predict, /health, /monitoring, logboek
+src/monitor.py         servicemetrieken en modelmetrieken uit het logboek
+src/drift.py           driftdetector (PSI) op de laatste 200 verzoeken
+src/verzoeken.py       verzoeken sturen naar de API, gewoon of verschoven
+src/gepromoveerd.py    gepromoveerde ploegen apart evalueren
+tests/                 tests op data, features, model, winst, API en monitoring
+Dockerfile             de image: Python, code, data, en het model wordt erin getraind
+.github/workflows/     ci.yml: testen, bouwen, en enkel bij groen deployen
 data/seizoenen/        de datasets
 notebooks/             data-exploratie
 models/                wordt aangemaakt door src.train, niet in git
+logs/                  het logboek van de API, niet in git
 ```
+
+## Deel 3: live
+
+- **URL:** https://thuiswinst-api.onrender.com (opent de documentatie op `/docs`)
+- `POST /predict`: kans op thuiswinst voor één match. Odds zijn optioneel:
+  - zonder odds: `{"thuisploeg": "Anderlecht", "uitploeg": "Standard"}` → alleen de kans
+  - met odds: voeg `odds_thuis`, `odds_gelijk`, `odds_uit` toe → ook of het een tip is
+- `GET /health`: modelversie, laatste match in de data, up-to-date ja/nee
+- `GET /monitoring`: aantal voorspellingen, latency (mediaan en p95), verdeling van de kansen
+- Een ongeldig verzoek (onbekende ploeg, foute odds) geeft een nette 422
+
+Draait op Render (Free, regio Frankfurt) met de image `mendelollevier/thuiswinst-api` van Docker Hub.
+Slaapt na 15 minuten zonder verkeer: het eerste verzoek duurt dan ongeveer een minuut.
+
+### Lokaal draaien
+
+```powershell
+pip install -r requirements-dev.txt
+python -m src.ververs_data          # lopend seizoen ophalen van football-data.co.uk
+python -m src.train                 # model trainen
+uvicorn src.api:app --reload        # API op http://127.0.0.1:8000/docs
+```
+
+Of met Docker:
+
+```powershell
+docker build -t thuiswinst-api .
+docker run --rm -p 8000:8000 thuiswinst-api
+```
+
+### CI/CD (`.github/workflows/ci.yml`)
+
+Bij elke push naar `main` en elke nacht om 5u:
+
+1. `test`: data verversen, ruff, model trainen (faalt boven log loss 0,68), pytest
+2. `deploy`: alleen als `test` groen is. Image bouwen, naar Docker Hub met de commit-hash
+   als tag, Render laten deployen via een deploy hook
+
+Secrets (`DOCKERHUB_TOKEN`, `RENDER_DEPLOY_HOOK`) staan in GitHub Secrets, niet in de repo.
+
+### Monitoring
+
+```powershell
+python -m src.verzoeken http://127.0.0.1:8000              # 200 echte matchen sturen
+python -m src.verzoeken http://127.0.0.1:8000 --verschuif  # zonder thuisvoordeel
+python -m src.monitor                                      # servicemetrieken uit het logboek
+python -m src.drift                                        # PSI op de laatste 200 verzoeken
+```
+
+### Gepromoveerde ploegen
+
+`python -m src.gepromoveerd` evalueert matchen mét een gepromoveerde ploeg apart (beloofd in deel 1):
+
+| Deel | Groep | Matchen | Log loss model | Log loss Bet365 |
+|---|---|---|---|---|
+| validatie 24-25 | met gepromoveerde | 74 | 0,623 | 0,610 |
+| validatie 24-25 | zonder | 236 | 0,635 | 0,611 |
+| test 25-26 | met gepromoveerde | 67 | 0,665 | 0,652 |
+| test 25-26 | zonder | 241 | 0,630 | 0,604 |
+
+Geen vast patroon: op validatie doet het model het iets beter bij gepromoveerde ploegen, op test
+slechter. Met ongeveer 70 matchen per groep is dat verschil grotendeels toeval. Het model blijft
+wel overal achter Bet365.
 
 ## Planning
 
