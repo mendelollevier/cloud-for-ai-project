@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .config import alle_features, laad_config
 from .data import laad_seizoenen
 from .features import VORMKOLOMMEN, vorm_nu
+from .monitor import lees_logboek, samenvatting
 
 # Alles één keer laden bij het opstarten, niet bij elk verzoek (les 7, slide 14).
 CFG = laad_config()
@@ -128,6 +129,12 @@ def health() -> dict:
         "laatste_match": DATA["Date"].max().date().isoformat(),
         "up_to_date": is_up_to_date(),
     }
+
+
+@app.get("/monitoring")
+def monitoring() -> dict:
+    """Servicemetrieken uit het logboek van deze container, sinds de laatste deploy."""
+    return samenvatting(lees_logboek(CFG["log"]["pad"]))
 
 
 @app.post("/predict")
