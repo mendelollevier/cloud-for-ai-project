@@ -14,6 +14,7 @@ Alles vanuit de hoofdmap van de repo (niet vanuit `src/`). Getest met Python 3.1
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+python -m src.ververs_data         # haalt het lopende seizoen opnieuw op van football-data.co.uk
 
 pytest                             # 19 tests: data, features, model, winst
 ruff check . ; ruff format --check .
@@ -22,7 +23,9 @@ python -m src.winst                # winstcurve: kiest de drempel op validatie, 
 python -m src.predict              # kansen voor het lopende seizoen (eerst src.train draaien)
 ```
 
-De data zit al in de repo (`data/seizoenen/`), je hoeft niets te downloaden.
+De oude seizoenen zitten al in de repo (`data/seizoenen/`). Het lopende seizoen ververs je met
+`python -m src.ververs_data`: het script kiest zelf het seizoen op basis van de datum
+(vanaf juli het nieuwe seizoen) en overschrijft niets als de download niet klopt.
 
 ## Data
 
@@ -30,6 +33,8 @@ De data zit al in de repo (`data/seizoenen/`), je hoeft niets te downloaden.
 - Seizoenen 2021-22 tot en met 2025-26, plus het lopende seizoen 2026-27
 - Eén bestand per seizoen in `data/seizoenen/`, genoemd naar het seizoen (bv. `24-25.csv`)
 - Uitleg van de kolommen: `notes.txt` op football-data.co.uk
+- Nieuw seizoen: `src/ververs_data.py` maakt vanzelf een nieuw bestand aan (bv. `27-28.csv`).
+  In `configs/default.yaml` zet je dan zelf `live` op het nieuwe seizoen
 
 Wat er stuk was en wat ik eraan deed (zie `notebooks/exploratie.ipynb`):
 
@@ -50,7 +55,7 @@ Wat er stuk was en wat ik eraan deed (zie `notebooks/exploratie.ipynb`):
 ## Metrieken
 
 - ML: log loss (lager = beter)
-- Software: % tips op tijd en up-to-date (ten laatste 24u voor de aftrap, met de uitslagen van de vorige speeldag)
+- Software: up-to-date. Het % voorspellingen dat gemaakt is terwijl de uitslag van elke al gespeelde match in de data stond. Doel: 100%. Dit is mijn guardrail (les 6): zakt het onder 100%,    dan geef ik die speeldag geen tips. Wie kijkt: ikzelf als beheerder.
 - Business: winst in € bij €10 per tip, vergeleken met niet inzetten
 
 ## Resultaten
@@ -73,6 +78,7 @@ Er is dus geen betrouwbare winst tegen de bookmaker.
 ```
 configs/default.yaml   paden, features, split, grenzen. Geen code
 src/data.py            seizoenen inlezen en opkuisen
+src/ververs_data.py    lopend seizoen downloaden van football-data.co.uk
 src/schema.py          Pandera-schema's: GESPEELD (trainen) en KOMEND (voorspellen)
 src/features.py        vorm-features, zonder in de toekomst te kijken
 src/train.py           split, 2 baselines + logistische regressie + random forest, log loss
