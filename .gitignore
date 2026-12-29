@@ -5,3 +5,4 @@ __pycache__/
 models/
 .pytest_cache/
 .ruff_cache/
+logs/
