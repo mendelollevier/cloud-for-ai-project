@@ -1,6 +1,6 @@
 """Driftdetector: verschilt wat de API nu binnenkrijgt van waarop het model getraind is?
 
-python -m src.drift                        # het logboek van deze machine
+python -m src.drift                        # de laatste 200 verzoeken op deze machine
 python -m src.drift pad/naar/logboek.jsonl
 
 We meten de PSI (les 10, slide 15) op twee dingen:
@@ -19,6 +19,9 @@ from .train import kans_bet365, laad_en_maak_features
 
 # PSI onder 0,1: niets aan de hand. 0,1 tot 0,25: in de gaten houden. Boven 0,25: alarm.
 DREMPEL = 0.25
+# We kijken naar een venster: de laatste 200 verzoeken. Over het hele logboek zou een
+# verschuiving van vandaag verdrinken in maanden gewoon verkeer.
+VENSTER = 200
 
 
 def psi(referentie: np.ndarray, huidig: np.ndarray, bakjes: int = 10) -> float:
@@ -55,7 +58,7 @@ def kans_uit_odds(invoer: dict) -> float:
 
 def main() -> None:
     pad = sys.argv[1] if len(sys.argv) > 1 else laad_config()["log"]["pad"]
-    goed = [r for r in lees_logboek(pad) if r.get("status") == 200]
+    goed = [r for r in lees_logboek(pad) if r.get("status") == 200][-VENSTER:]
     ref_input, ref_output = referentie()
     nu_input = np.array([kans_uit_odds(r["input"]) for r in goed])
     nu_output = np.array([r["kans"] for r in goed])
